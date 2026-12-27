@@ -65,15 +65,28 @@ def find_nearest_staff_lower(y, staff_y_centers):
     return best_idx
 
 
-def get_current_staff_list(n_staves, staff_to_tokens, classified_tokens):
+def get_current_staff_list(n_staves, staff_to_tokens, classified_tokens, filtered_bbox, staff_bboxes=None):
     results = []
     for s in range(n_staves):
         found = []
+        matched_tokens = []
         for idx in sorted(staff_to_tokens[s]):
             name = (classified_tokens[idx].get("Instrument") or "").strip()
             if name and name not in found:
                 found.append(name)
-        results.append(found)
+            matched_tokens.append({
+                "text": classified_tokens[idx].get("token", ""),
+                "class_id": classified_tokens[idx]["class_id"],
+                "instrument": name or None,
+                "yolo_bbox": filtered_bbox[idx],  # [cx, cy, w, h] normalized
+            })
+        entry = {
+            "staff_idx": s,
+            "instruments": found,
+            "staff_bbox": staff_bboxes[s] if staff_bboxes else None,
+            "matched_tokens": matched_tokens,
+        }
+        results.append(entry)
     return results
 
 
@@ -90,6 +103,7 @@ def match_and_process(staff_gt_json_path, filtered_ocr_json_path, classified_pat
         cls_info = json.load(f)
 
     staff_y_centers   = staff_info["staff_y_centers"]
+    staff_bboxes      = staff_info.get("staff_bboxes")
     n_staves          = staff_info["n_staves"]
     filtered_text     = ocr_info["filtered_text"]
     filtered_bbox     = ocr_info["filtered_yolo_bbox"]
@@ -120,7 +134,9 @@ def match_and_process(staff_gt_json_path, filtered_ocr_json_path, classified_pat
         inst_to_staff_set[inst["idx"]].add(s)
         staff_to_tokens[s].add(inst["idx"])
 
-    init_list = get_current_staff_list(n_staves, staff_to_tokens, classified_tokens)
+    init_list = get_current_staff_list(
+        n_staves, staff_to_tokens, classified_tokens, filtered_bbox, staff_bboxes
+    )
 
     # Step 2: part → nearest staff
     for p in parts:
@@ -159,7 +175,9 @@ def match_and_process(staff_gt_json_path, filtered_ocr_json_path, classified_pat
                 for s in inst_to_staff_set[best_inst_idx]:
                     staff_to_tokens[s].add(t["idx"])
 
-    final_list = get_current_staff_list(n_staves, staff_to_tokens, classified_tokens)
+    final_list = get_current_staff_list(
+        n_staves, staff_to_tokens, classified_tokens, filtered_bbox, staff_bboxes
+    )
     return init_list, final_list
 
 
@@ -383,7 +401,7 @@ def process_staff_gt_json(staff_gt_json_path, csv_path=None, page_int=1):
 
     init_list, final_list = match_and_process(staff_gt_json_path, filtered_ocr_path, classified_path)
 
-    # Always save instrument-per-staff JSON
+    # Always save instrument-per-staff JSON (with bounding boxes)
     output_path = os.path.join(folder, f"{stem}_staff_instruments.json")
     with open(output_path, "w", encoding="utf-8") as f:
         json.dump({
@@ -421,7 +439,8 @@ def process_staff_gt_json(staff_gt_json_path, csv_path=None, page_int=1):
         print(f"[CSV] Failed to load GT: {e}")
         return
 
-    compare_list = init_list
+    # Extract plain instrument lists for CSV alignment
+    compare_list = [entry["instruments"] for entry in init_list]
     print(f"\n===== [Results] {stem} =====")
     for i in range(max(len(compare_list), len(csv_list))):
         f_val  = compare_list[i] if i < len(compare_list) else "N/A"

@@ -32,6 +32,51 @@ from primitive_omr.rhythm_classifier import SingleStemRhythmClassifier
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp"}
 
 
+def _extract_xyxy(item: dict) -> tuple[float, float, float, float] | None:
+    if "bbox" in item and isinstance(item["bbox"], (list, tuple)) and len(item["bbox"]) == 4:
+        x1, y1, x2, y2 = item["bbox"]
+        return float(x1), float(y1), float(x2), float(y2)
+    if all(k in item for k in ("x1", "y1", "x2", "y2")):
+        return float(item["x1"]), float(item["y1"]), float(item["x2"]), float(item["y2"])
+    if all(k in item for k in ("x", "y", "w", "h")):
+        x, y, w, h = item["x"], item["y"], item["w"], item["h"]
+        return float(x), float(y), float(x + w), float(y + h)
+    return None
+
+
+def attach_normalized_bboxes(result: dict, img_w: int, img_h: int) -> list[str]:
+    """Add normalized YOLO [cx, cy, w, h] bboxes to detected primitives."""
+    yolo_lines: list[str] = []
+    class_map = {
+        "noteheads": 0,
+        "stems": 1,
+        "beams": 2,
+        "flags": 3,
+        "accidentals": 4,
+    }
+    for key, cls_id in class_map.items():
+        items = result.get(key)
+        if not isinstance(items, list):
+            continue
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            xyxy = _extract_xyxy(item)
+            if xyxy is None:
+                continue
+            x1, y1, x2, y2 = xyxy
+            w = max(0.0, x2 - x1)
+            h = max(0.0, y2 - y1)
+            cx = x1 + w / 2.0
+            cy = y1 + h / 2.0
+            yolo_bbox = [cx / img_w, cy / img_h, w / img_w, h / img_h]
+            item["yolo_bbox"] = yolo_bbox
+            yolo_lines.append(
+                f"{cls_id} {yolo_bbox[0]:.6f} {yolo_bbox[1]:.6f} {yolo_bbox[2]:.6f} {yolo_bbox[3]:.6f}"
+            )
+    return yolo_lines
+
+
 def parse_args() -> argparse.Namespace:
     project_root = Path(__file__).resolve().parent
     parser = argparse.ArgumentParser(
@@ -193,7 +238,9 @@ def process_image(
         source=str(image_path.resolve()),
     )
     result = rescale_result(result, scale_x, scale_y)
-    result["image"] = {"width": int(original.shape[1]), "height": int(original.shape[0])}
+    img_w = int(original.shape[1])
+    img_h = int(original.shape[0])
+    result["image"] = {"width": img_w, "height": img_h}
     result["model"] = {
         "path": str(args.model.resolve()) if not args.legacy_segmentation else None,
         "kind": args.model_kind if not args.legacy_segmentation else "legacy-25-omr-cache",
@@ -201,12 +248,18 @@ def process_image(
 
     output_dir.mkdir(parents=True, exist_ok=True)
     json_path = output_dir / f"{image_path.stem}.json"
+    yolo_txt_path = output_dir / f"{image_path.stem}_primitives_yolo.txt"
     overlay_path = output_dir / f"{image_path.stem}_overlay.png"
     stem_overlay_path = output_dir / f"{image_path.stem}_stems.png"
     beam_overlay_path = output_dir / f"{image_path.stem}_beams.png"
     accidental_overlay_path = output_dir / f"{image_path.stem}_accidentals.png"
+
+    yolo_lines = attach_normalized_bboxes(result, img_w, img_h)
+    yolo_txt_path.write_text("\n".join(yolo_lines) + ("\n" if yolo_lines else ""), encoding="utf-8")
+
     result["outputs"] = {
         "json": str(json_path),
+        "yolo_txt": str(yolo_txt_path),
         "overlay": str(overlay_path),
         "stems": str(stem_overlay_path),
         "beams": str(beam_overlay_path),

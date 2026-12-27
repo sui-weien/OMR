@@ -7,15 +7,53 @@ import cv2
 SUPPORTED_IMG_EXTS = (".png", ".jpg", ".jpeg")
 
 
-def draw_yolo_box(img, box, color=(0, 255, 0), thickness=2):
+def draw_yolo_box(img, box, label=None, color=(0, 255, 0), thickness=2, font_scale=0.6):
     """box = [cx, cy, w, h] normalized (0–1)."""
     H, W = img.shape[:2]
     cx, cy, w, h = box
-    x1 = int((cx - w / 2) * W)
-    y1 = int((cy - h / 2) * H)
-    x2 = int((cx + w / 2) * W)
-    y2 = int((cy + h / 2) * H)
+    x1 = max(0, int((cx - w / 2) * W))
+    y1 = max(0, int((cy - h / 2) * H))
+    x2 = min(W - 1, int((cx + w / 2) * W))
+    y2 = min(H - 1, int((cy + h / 2) * H))
+
     cv2.rectangle(img, (x1, y1), (x2, y2), color, thickness)
+
+    if label:
+        text_y = max(y1 - 6, 12)
+        cv2.putText(
+            img,
+            str(label),
+            (x1, text_y),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            font_scale,
+            color,
+            max(1, thickness - 1),
+            cv2.LINE_AA,
+        )
+
+
+def draw_minmax_box(img, box, label=None, color=(255, 0, 0), thickness=2, font_scale=0.6):
+    """box = [x_min, y_min, x_max, y_max] normalized (0–1) — for staff_bboxes."""
+    H, W = img.shape[:2]
+    x1 = max(0, int(box[0] * W))
+    y1 = max(0, int(box[1] * H))
+    x2 = min(W - 1, int(box[2] * W))
+    y2 = min(H - 1, int(box[3] * H))
+
+    cv2.rectangle(img, (x1, y1), (x2, y2), color, thickness)
+
+    if label:
+        text_y = max(y1 - 6, 12)
+        cv2.putText(
+            img,
+            str(label),
+            (x1, text_y),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            font_scale,
+            color,
+            max(1, thickness - 1),
+            cv2.LINE_AA,
+        )
 
 
 def _find_image(folder: str, stem: str) -> str | None:

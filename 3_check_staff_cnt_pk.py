@@ -67,16 +67,27 @@ def process_pkl(pkl_path: str) -> None:
 
     img_w, img_h = Image.open(img_path).size
     effective_h = _compute_effective_h(img_w, img_h)
+    # Compute effective_w the same way as effective_h
+    pix = img_w * img_h
+    ratio = 1.0 if (LOWER <= pix <= UPPER) else ((LOWER / pix + UPPER / pix) / 2) ** 0.5
+    effective_w = round(ratio * img_w) * RESIZE_RATIO
 
-    staff_y_centers = [
-        (s.ys[0] + s.ys[4]) / 2 / effective_h
-        for s in staff_list
-    ]
+    staff_y_centers = []
+    staff_bboxes = []  # [x_min, y_min, x_max, y_max] normalized 0-1
+    for s in staff_list:
+        staff_y_centers.append((s.ys[0] + s.ys[4]) / 2 / effective_h)
+        staff_bboxes.append([
+            s.left / effective_w,
+            s.ys[0] / effective_h,
+            s.right / effective_w,
+            s.ys[4] / effective_h,
+        ])
 
     out = {
         "filename": stem,
         "n_staves": len(staff_list),
         "staff_y_centers": staff_y_centers,
+        "staff_bboxes": staff_bboxes,
     }
 
     out_path = os.path.join(folder, f"{stem}_yolostaff_gt.json")

@@ -62,18 +62,22 @@ def main(input_folder: str) -> None:
     if not os.path.isdir(input_folder):
         raise ValueError(f"Not a directory: {input_folder}")
 
-    stem     = os.path.basename(input_folder.rstrip("/\\"))
-    txt_path = os.path.join(input_folder, f"{stem}.txt")
+    txt_files = sorted(
+        os.path.join(input_folder, f)
+        for f in os.listdir(input_folder)
+        if f.lower().endswith(".txt")
+    )
 
-    if not os.path.exists(txt_path):
-        print(f"No '{stem}.txt' found in {input_folder}")
+    if not txt_files:
+        print(f"No .txt files found in {input_folder}")
         return
 
-    print(f"Processing: {txt_path}")
-    try:
-        process_txt(txt_path)
-    except Exception as e:
-        print(f"Error: {e}")
+    for txt_path in txt_files:
+        print(f"Processing: {txt_path}")
+        try:
+            process_txt(txt_path)
+        except Exception as e:
+            print(f"Error processing {txt_path}: {e}")
     print("Done.")
 
 

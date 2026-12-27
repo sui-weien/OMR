@@ -169,6 +169,7 @@ def process_json(json_path: str) -> None:
     with open(json_path, "r") as f:
         ocr_data = json.load(f)
     filtered_texts = ocr_data["filtered_text"]
+    filtered_bboxes = ocr_data.get("filtered_yolo_bbox", [])
 
     response = client.responses.create(
         model="gpt-5.1",
@@ -191,6 +192,10 @@ def process_json(json_path: str) -> None:
     )
 
     omr_result = json.loads(response.output_text)
+
+    for i, item in enumerate(omr_result.get("tokens", [])):
+        item["yolo_bbox"] = filtered_bboxes[i] if i < len(filtered_bboxes) else None
+    
 
     output_json_path = os.path.join(folder, f"{base}_classified_normalized.json")
     with open(output_json_path, "w", encoding="utf-8") as f:

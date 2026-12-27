@@ -88,15 +88,23 @@ def main(input_folder: str) -> None:
     if not os.path.isdir(input_folder):
         raise ValueError(f"Not a directory: {input_folder}")
 
-    img_path = _find_target_image(input_folder)
-    if img_path is None:
-        stem = os.path.basename(input_folder.rstrip("/\\"))
-        print(f"No image named '{stem}.*' found in {input_folder}")
+    img_files = sorted(
+        os.path.join(input_folder, f)
+        for f in os.listdir(input_folder)
+        if f.lower().endswith(SUPPORTED_EXTS)
+    )
+
+    if not img_files:
+        print(f"No images found in {input_folder}")
         return
 
     model = ocr_predictor(pretrained=True)
-    print(f"Processing: {img_path}")
-    process_image(model, img_path)
+    for img_path in img_files:
+        print(f"Processing: {img_path}")
+        try:
+            process_image(model, img_path)
+        except Exception as e:
+            print(f"Error processing {img_path}: {e}")
     print("Done.")
 
 
