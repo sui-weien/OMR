@@ -192,29 +192,6 @@ python -m unittest discover -s tests -v
 
 
 
-EVALUATION
-
-----------
-
-python detect_primitives.py /path/to/Xia/images --output-dir primitive_output/xia
-
-python evaluate_primitives.py /path/to/Xia primitive_output/xia
-
-
-
-On the sparsely annotated Beethoven_Op101-01-07.jpeg page, the current annotated-target recall is:
-
-- notehead: 58 annotated, 58 matched, 100.0% recall
-
-- stem:     58 annotated, 53 matched,  91.4% recall
-
-- beam:     12 annotated, 11 matched,  91.7% recall
-
-
-
-These are sparse-label recall values, not full-page precision or F1 scores.
-
-
 
 
 
